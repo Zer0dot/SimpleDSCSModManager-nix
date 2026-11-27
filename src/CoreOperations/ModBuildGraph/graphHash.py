@@ -4,6 +4,9 @@ from src.Utils.Settings import default_encoding
 
 def hashFilepack(mm_root, filepack, softcode_lookup):
     hasher = blake2b()
+    # Bump to invalidate caches built by buggy versions (e.g. Linux builds
+    # that cached mod-only MBE tables before the filelist separator fix)
+    hasher.update(b"cache-v2")
     for build_pipeline in filepack.get_build_pipelines():
         for build_step in build_pipeline:
             filepath = os.path.join(mm_root, build_step.mod, build_step.src)

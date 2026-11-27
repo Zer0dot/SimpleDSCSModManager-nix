@@ -12,6 +12,10 @@ from plugins.patchers.csv import CSVDataPack
 with open(os.path.join("data", "config", "mberecord_idsizes.json"), 'r') as F:
     id_lengths = json.load(F)
 
+# Vanilla files, keyed with os.sep (filelist.json uses "\\")
+with open(os.path.join("data", "config", "filelist.json"), 'r') as F:
+    vanilla_files = {k.replace("\\", os.sep) for k in json.load(F)}
+
 
 class MBEPatcher(BasePatcher):
     __slots__ = ("softcode_lookup", "filepack", "paths", "path_prefix", "post_action")
@@ -39,6 +43,10 @@ class MBEPatcher(BasePatcher):
             dst = os.path.join(self.paths.patch_build_loc, self.filepack.get_resource_targets()[0])
             
             os.makedirs(dst, exist_ok=True)
+            # A vanilla table must have been extracted; building without it
+            # would silently drop every row the mods don't touch
+            if self.filepack.get_resource_targets()[0] in vanilla_files and not os.path.isdir(mbe_resource):
+                raise FileNotFoundError(f"Vanilla table not extracted: {mbe_resource}")
             if os.path.isdir(mbe_resource):
                 for file in os.listdir(mbe_resource):
                     source_tables.add(os.path.join(self.filepack.get_resource_targets()[0], file))
