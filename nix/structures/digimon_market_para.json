@@ -1,0 +1,10 @@
+{
+  "table": {
+    "id": "int",
+    "digimonId": "int",
+    "sortOrder": "int",
+    "price": "int",
+    "level": "int",
+    "unknown3": "int"
+  }
+}

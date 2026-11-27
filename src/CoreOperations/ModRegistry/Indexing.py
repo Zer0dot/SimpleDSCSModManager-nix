@@ -116,7 +116,8 @@ def get_targets_softcodes(filetargets, aliases):
 def include_autorequests(config_path, contents, archive_lookup):
     request_build_element = get_build_element_plugins_dict()[("request", "request")]
     with open(os.path.join(config_path, "filelist.json"), 'r') as F:
-        filelist = json.load(F)
+        # filelist keys use "\\"; lookups use os.sep (breaks on Linux)
+        filelist = {k.replace("\\", os.sep): v for k, v in json.load(F).items()}
     out = {}
     
     for filetype in contents:

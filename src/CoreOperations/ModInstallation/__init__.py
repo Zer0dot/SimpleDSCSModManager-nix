@@ -247,7 +247,9 @@ class ResourceBootstrapper(QtCore.QObject):
             self.log.emit(translate("ModInstall", "{curr_step_msg} Checking required resources...").format(curr_step_msg=self.pre_message))
             
             with open(os.path.join(self.ops.paths.config_loc, "filelist.json")) as F:
-                resource_archives = json.load(F)
+                # filelist keys use "\\"; lookups use os.sep (breaks on Linux)
+                resource_archives = {k.replace("\\", os.sep): v
+                                     for k, v in json.load(F).items()}
             
             required_resources = {}
             for archive_type, archives in self.build_graphs.items():
