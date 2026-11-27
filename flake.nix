@@ -53,8 +53,9 @@
           # Use system boost instead of downloading it
           cp nix/dscstools-setup.py libs/dscstools/setup.py
 
-          # All patches below fail the build if their target text is missing,
-          # so a vendored-source update can't silently drop a Linux fix.
+          # Text patches below fail the build if their target is missing, so
+          # a vendored-source update can't silently drop a Linux fix. (The
+          # <memory> prepend is unconditional and can't miss.)
           dt=libs/dscstools/DSCSTools/DSCSTools
 
           # Remove unused inline wrapper that generates invalid C++ with modern Cython
@@ -175,13 +176,15 @@
             ln -sfn "$APPDIR/$item" "$DATADIR/$item"
           done
 
-          # Drop links left by older package versions: after GC they dangle,
-          # and the app opens every file in dirs like data/softcodes
+          # Drop links left by older versions of this package: after GC they
+          # dangle, and the app opens every file in dirs like data/softcodes.
+          # Only touch our own data links (not e.g. home-manager files).
           mkdir -p "$DATADIR/data"
           while IFS= read -r -d "" link; do
             case "$(readlink "$link")" in
               "$APPDIR"/*) ;;
-              /nix/store/*) rm -f "$link" ;;
+              /nix/store/*-SimpleDSCSModManager-*/lib/SimpleDSCSModManager/data/*)
+                rm -f "$link" ;;
             esac
           done < <(find "$DATADIR/data" -type l -print0)
 
