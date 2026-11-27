@@ -183,7 +183,7 @@
           while IFS= read -r -d "" link; do
             case "$(readlink "$link")" in
               "$APPDIR"/*) ;;
-              /nix/store/*-SimpleDSCSModManager-*/lib/SimpleDSCSModManager/data/*)
+              ${builtins.storeDir}/*-SimpleDSCSModManager-*/lib/SimpleDSCSModManager/data/*)
                 rm -f "$link" ;;
             esac
           done < <(find "$DATADIR/data" -type l -print0)
