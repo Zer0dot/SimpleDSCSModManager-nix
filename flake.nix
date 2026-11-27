@@ -82,7 +82,8 @@
           substituteInPlace $dt/structures/structure.json \
             --replace-fail '\\\\' '[/\\\\]'
 
-          # Treat empty CSV values as 0 for numeric types (matches Windows release behavior)
+          # Treat empty CSV cells as 0 for numeric types (mods leave cells
+          # blank; stock DSCSTools throws on them). Array elements still throw.
           substituteInPlace $dt/EXPA.cpp \
             --replace-fail 'int8_t value = std::stoi(col);' 'int8_t value = col.empty() ? 0 : std::stoi(col);' \
             --replace-fail 'int16_t value = std::stoi(col);' 'int16_t value = col.empty() ? 0 : std::stoi(col);' \
@@ -155,6 +156,7 @@
           cat > "$out/bin/SimpleDSCSModManager" <<'LAUNCHER'
           #!/usr/bin/env bash
           set -e
+          export PATH="@tools_path@:$PATH"
           APPDIR="@appdir@"
           DATADIR="''${XDG_DATA_HOME:-$HOME/.local/share}/SimpleDSCSModManager"
           mkdir -p "$DATADIR"
@@ -172,6 +174,16 @@
             fi
             ln -sfn "$APPDIR/$item" "$DATADIR/$item"
           done
+
+          # Drop links left by older package versions: after GC they dangle,
+          # and the app opens every file in dirs like data/softcodes
+          mkdir -p "$DATADIR/data"
+          while IFS= read -r -d "" link; do
+            case "$(readlink "$link")" in
+              "$APPDIR"/*) ;;
+              /nix/store/*) rm -f "$link" ;;
+            esac
+          done < <(find "$DATADIR/data" -type l -print0)
 
           # Link each shipped data file (filelist, softcodes, languages...)
           # so upgrades refresh them. Dirs stay real so user files
@@ -200,6 +212,7 @@
             --replace-fail "@appdir@" "$appdir" \
             --replace-fail "@python@" "${pythonRuntime}/bin/python" \
             --replace-fail "@mono_bin@" "${pkgs.mono}/bin" \
+            --replace-fail "@tools_path@" "${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.findutils ]}" \
             --replace-fail "@qt_plugin_path@" "${pkgs.qt5.qtbase.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}:${pkgs.qt5.qtwayland.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}"
 
           runHook postInstall
