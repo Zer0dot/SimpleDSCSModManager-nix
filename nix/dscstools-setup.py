@@ -13,16 +13,17 @@ include_dirs = [boost_inc_dir]
 library_dirs = [boost_lib_dir]
 
 pysobj_suffix = "so"
-extra_objects = [os.path.join(boost_lib_dir, "libboost_filesystem.a")]
+libraries = ["boost_filesystem"]
+extra_objects = []
 extra_link_args = []
 
 BUILD_ARGS = {}
 for compiler, args in [
-        ('gcc', ['-std=c++14']),
-        ('g++', ['-std=c++14']),
-        ('clang', ['-std=c++14']),
-        ('clang++', ['-std=c++14']),
-        ('unix', ['-std=c++14'])]:
+        ('gcc', ['-std=c++14', '-fpermissive']),
+        ('g++', ['-std=c++14', '-fpermissive']),
+        ('clang', ['-std=c++14', '-fpermissive']),
+        ('clang++', ['-std=c++14', '-fpermissive']),
+        ('unix', ['-std=c++14', '-fpermissive'])]:
     BUILD_ARGS[compiler] = args
 
 def get_ext_filename_without_platform_suffix(filename):
@@ -66,6 +67,8 @@ setup(
        ],
        language="c++",
        include_dirs=[*include_dirs],
+       library_dirs=[*library_dirs],
+       libraries=[*libraries],
        extra_objects=[*extra_objects],
        extra_link_args=[*extra_link_args]
    )]

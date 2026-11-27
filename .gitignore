@@ -153,3 +153,7 @@ structures/*
 libs/squirrel/sq.cpp
 libs/NutCracker/NutCracker.cpp
 libs/dscstools/DSCSTools.cpp
+
+# Nix build output
+result
+result-*
