@@ -53,33 +53,41 @@
           # Use system boost instead of downloading it
           cp nix/dscstools-setup.py libs/dscstools/setup.py
 
+          # All patches below fail the build if their target text is missing,
+          # so a vendored-source update can't silently drop a Linux fix.
+          dt=libs/dscstools/DSCSTools/DSCSTools
+
           # Remove unused inline wrapper that generates invalid C++ with modern Cython
-          sed -i '/cdef CppArchiveInfo getArchiveInfoWrapper/,/return _py_getArchiveInfo/d' \
-            libs/dscstools/DSCSTools.pyx
+          pyx=libs/dscstools/DSCSTools.pyx
+          grep -q 'cdef CppArchiveInfo getArchiveInfoWrapper' "$pyx" \
+            || { echo "patch target missing in $pyx" >&2; exit 1; }
+          sed -i '/cdef CppArchiveInfo getArchiveInfoWrapper/,/return _py_getArchiveInfo/d' "$pyx"
+          if grep -q 'getArchiveInfoWrapper' "$pyx"; then
+            echo "failed to remove getArchiveInfoWrapper from $pyx" >&2; exit 1
+          fi
 
           # Add missing <memory> include for std::make_unique (not transitively included in GCC 14+)
-          for f in libs/dscstools/DSCSTools/DSCSTools/{AFS2,EXPA,MDB1,SaveFile}.cpp; do
+          for f in $dt/{AFS2,EXPA,MDB1,SaveFile}.cpp; do
             sed -i '1s/^/#include <memory>\n/' "$f"
           done
 
           # MDB1 names pad 3-char extensions with a space ("mbe "). Windows
           # drops trailing spaces in filenames; Linux keeps them, so trim.
-          sed -i 's|std::string str = toString();|&\n\t\t\t\tstr.erase(str.find_last_not_of(" ") + 1);|' \
-            libs/dscstools/DSCSTools/DSCSTools/include/MDB1.h
+          substituteInPlace $dt/include/MDB1.h --replace-fail \
+            'std::string str = toString();' \
+            'std::string str = toString(); str.erase(str.find_last_not_of(" ") + 1);'
 
           # Fix structure.json path separators: regex uses \\\\ (Windows backslash)
           # but Linux paths use /. Change \\\\ to [/\\\\] so both match.
-          sed -i 's|\\\\\\\\|[/\\\\\\\\]|g' libs/dscstools/DSCSTools/DSCSTools/structures/structure.json
+          substituteInPlace $dt/structures/structure.json \
+            --replace-fail '\\\\' '[/\\\\]'
 
           # Treat empty CSV values as 0 for numeric types (matches Windows release behavior)
-          sed -i 's|int8_t value = std::stoi(col);|int8_t value = col.empty() ? 0 : std::stoi(col);|' \
-            libs/dscstools/DSCSTools/DSCSTools/EXPA.cpp
-          sed -i 's|int16_t value = std::stoi(col);|int16_t value = col.empty() ? 0 : std::stoi(col);|' \
-            libs/dscstools/DSCSTools/DSCSTools/EXPA.cpp
-          sed -i 's|int32_t value = std::stoi(col);|int32_t value = col.empty() ? 0 : std::stoi(col);|' \
-            libs/dscstools/DSCSTools/DSCSTools/EXPA.cpp
-          sed -i 's|float value = std::stof(col);|float value = col.empty() ? 0.0f : std::stof(col);|' \
-            libs/dscstools/DSCSTools/DSCSTools/EXPA.cpp
+          substituteInPlace $dt/EXPA.cpp \
+            --replace-fail 'int8_t value = std::stoi(col);' 'int8_t value = col.empty() ? 0 : std::stoi(col);' \
+            --replace-fail 'int16_t value = std::stoi(col);' 'int16_t value = col.empty() ? 0 : std::stoi(col);' \
+            --replace-fail 'int32_t value = std::stoi(col);' 'int32_t value = col.empty() ? 0 : std::stoi(col);' \
+            --replace-fail 'float value = std::stof(col);' 'float value = col.empty() ? 0.0f : std::stof(col);'
         '';
 
         BOOST_INC_DIR = boostIncDir;
@@ -137,6 +145,9 @@
           # Copy pure-Python libs
           cp -r libs/dscs_model_tools "$appdir/libs/"
 
+          # VGAudio (.NET Framework CLI for HCA<->WAV; run via Mono)
+          cp -r libs/vgaudio "$appdir/libs/"
+
           # Create launcher that sets up a mutable working directory.
           # The app expects to write data/mods, data/config, etc. next to its script,
           # so we symlink read-only assets into a writable XDG_DATA_HOME location.
@@ -152,27 +163,32 @@
           # so a symlink would resolve back into the read-only Nix store)
           cp -f "$APPDIR/SimpleDSCSModManager.py" "$DATADIR/SimpleDSCSModManager.py"
 
-          # Symlink read-only assets from the Nix store
+          # Symlink read-only assets from the Nix store. A real directory in
+          # the way would get the link created inside it, so refuse instead.
           for item in src plugins libs structures; do
+            if [ -e "$DATADIR/$item" ] && [ ! -L "$DATADIR/$item" ]; then
+              echo "error: $DATADIR/$item is not a symlink; move it away" >&2
+              exit 1
+            fi
             ln -sfn "$APPDIR/$item" "$DATADIR/$item"
           done
 
-          # Ensure data dir exists and seed read-only defaults
-          mkdir -p "$DATADIR/data"
-          for item in "$APPDIR"/data/*; do
-            name="$(basename "$item")"
-            # Only symlink if the user doesn't already have a mutable copy
-            if [ ! -e "$DATADIR/data/$name" ]; then
-              if [ -d "$item" ]; then
-                cp -r --no-preserve=mode "$item" "$DATADIR/data/$name"
-              else
-                ln -sfn "$item" "$DATADIR/data/$name"
-              fi
+          # Link each shipped data file (filelist, softcodes, languages...)
+          # so upgrades refresh them. Dirs stay real so user files
+          # (config.json, mods, profiles) live alongside.
+          shopt -s globstar nullglob
+          for src in "$APPDIR"/data/**; do
+            rel="''${src#"$APPDIR"/data/}"
+            if [ -d "$src" ]; then
+              mkdir -p "$DATADIR/data/$rel"
+            else
+              ln -sfn "$src" "$DATADIR/data/$rel"
             fi
           done
 
           cd "$DATADIR"
           export PYTHONPATH="$DATADIR''${PYTHONPATH:+:$PYTHONPATH}"
+          export PATH="@mono_bin@:$PATH"
           export QT_PLUGIN_PATH="@qt_plugin_path@''${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
           # Prefer Wayland, fall back to X11; respect a user override
           export QT_QPA_PLATFORM="''${QT_QPA_PLATFORM:-wayland;xcb}"
@@ -183,6 +199,7 @@
           substituteInPlace "$out/bin/SimpleDSCSModManager" \
             --replace-fail "@appdir@" "$appdir" \
             --replace-fail "@python@" "${pythonRuntime}/bin/python" \
+            --replace-fail "@mono_bin@" "${pkgs.mono}/bin" \
             --replace-fail "@qt_plugin_path@" "${pkgs.qt5.qtbase.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}:${pkgs.qt5.qtwayland.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}"
 
           runHook postInstall
@@ -198,25 +215,25 @@
         };
       };
 
-      devShells.${system}.default = pkgs.mkShell {
+      # Same toolchain as the package (GCC 15 is too strict, see above)
+      devShells.${system}.default = (pkgs.mkShell.override { inherit stdenv; }) {
         buildInputs = [
           pythonWithDeps
           boost.dev
           boost
           pkgs.qt5.qtbase
-        ];
-
-        nativeBuildInputs = [
-          pkgs.qt5.wrapQtAppsHook
+          pkgs.qt5.qtwayland
+          pkgs.mono
         ];
 
         BOOST_INC_DIR = boostIncDir;
         BOOST_LIB_DIR = boostLibDir;
+        QT_PLUGIN_PATH = "${pkgs.qt5.qtbase.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}:${pkgs.qt5.qtwayland.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}";
 
         shellHook = ''
           echo "SimpleDSCSModManager dev shell"
-          echo "  Build extensions: python setup.py"
-          echo "  Run app:          python SimpleDSCSModManager.py"
+          echo "  Build + run (applies Linux source patches): nix build && ./result/bin/SimpleDSCSModManager"
+          echo "  The vendored libs/*/setup.py are unpatched; prefer nix build."
         '';
       };
 

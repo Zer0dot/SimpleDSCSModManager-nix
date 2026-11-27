@@ -41,7 +41,7 @@ def get_ext_filename_without_platform_suffix(filename):
 class CustomBuildExt(build_ext):
     def build_extensions(self):
         compiler = self.compiler.compiler_type
-        args = BUILD_ARGS[compiler]
+        args = BUILD_ARGS.get(compiler, ['-std=c++14', '-fpermissive'])
         for ext in self.extensions:
             ext.extra_compile_args = args
         build_ext.build_extensions(self)
