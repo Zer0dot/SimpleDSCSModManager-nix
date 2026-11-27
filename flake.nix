@@ -174,7 +174,8 @@
           cd "$DATADIR"
           export PYTHONPATH="$DATADIR''${PYTHONPATH:+:$PYTHONPATH}"
           export QT_PLUGIN_PATH="@qt_plugin_path@''${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
-          export QT_QPA_PLATFORM=wayland
+          # Prefer Wayland, fall back to X11; respect a user override
+          export QT_QPA_PLATFORM="''${QT_QPA_PLATFORM:-wayland;xcb}"
           exec @python@ SimpleDSCSModManager.py "$@"
           LAUNCHER
           chmod +x "$out/bin/SimpleDSCSModManager"

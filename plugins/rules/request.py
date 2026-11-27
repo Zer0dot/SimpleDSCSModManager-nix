@@ -5,7 +5,8 @@ from src.Utils.Settings import default_encoding
 from libs.dscstools import DSCSTools
 
 with open(os.path.join("data", "config", "filelist.json"), 'r') as F:
-    file_list = json.load(F)
+    # filelist keys use "\\"; lookups use os.sep (breaks on Linux)
+    file_list = {k.replace("\\", os.sep): v for k, v in json.load(F).items()}
 
 all_archives = set(["DSDB", "DSDBA", "DSDBS", "DSDBSP", "DSDBP",
                     "DSDBbgm", "DSDBPDSEbgm", 
